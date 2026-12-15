@@ -41,5 +41,5 @@ fetch(parent.href)
   })
   .catch(error => {
     console.log("Error finding statement:", error.message);
-    window.location.href = "https://www.blocktransfer.com/404?utm_source=issuersInfo404&utm_medium=error";
+    window.location.href = "https://www.blocktransfer.com/404";
   });

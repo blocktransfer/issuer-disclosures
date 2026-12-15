@@ -56,7 +56,7 @@ test("ignores unrelated, malformed, and impossible dates", async () => {
 });
 
 test("preserves fallback for empty statements, unknown types, or failed issuer requests", async () => {
-  const fallback = "https://www.blocktransfer.com/404?utm_source=issuersInfo404&utm_medium=error";
+  const fallback = "https://www.blocktransfer.com/404";
   assert.equal(await navigate("bal/", []), fallback);
   assert.equal(await navigate("bal/", ["bal/2025-12-31_annual.pdf"], false), fallback);
   assert.equal(await navigate("other/", ["other/2025-12-31_annual.pdf"]), fallback);

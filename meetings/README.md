@@ -6,20 +6,26 @@ A publishing reviewer should add a record only after the appropriate issuer has 
 
 Each record uses `id`, `issuerCik`, `title`, `startsAt`, `status` (`scheduled` or `cancelled`), `issuerPage`, and `noticeUrl`. The issuer page must explicitly be active and public. The PDF must already be linked from that exact issuer page. `watchUrl` is optional, disallowed on cancelled entries, and only permitted for a separately approved public origin. Initially no watch origins are enabled.
 
-For name search, an active issuer's public page must explicitly publish one identity block with the issuer-approved name and, only if applicable, its current ticker. Use this exact element, with the approved values replacing the illustrative example:
+Edit `.github/ci/meetings-draft.json` after publication review. It must not declare
+`issuerName` or `ticker`. The generator inherits the company name from the
+active public issuer page’s existing `Company Name - Issuers.info` title. It
+includes `ticker` only when the same page explicitly publishes an approved
+`<meta name="issuer:ticker" content="EXAMPLE">` in its head. Correct the issuer
+page first, then regenerate; a missing ticker remains absent. Keep the public
+feed at `meetings/v1.json` for Issuers Live. Do not use private issuer records
+or add identity to archived or non-indexable pages.
 
-```html
-<script id="issuer-search-identity" type="application/json">
-{"issuerName":"Example Company","ticker":"EXAMPLE"}
-</script>
-```
-
-Copy those values into the meeting record as optional `issuerName` and `ticker` fields. Omit both when no identity is published. An issuer with no approved ticker omits `ticker` in both places. A ticker cannot be published without the company name. When a ticker changes, correct the issuer page and all of its meeting records together. Do not derive names from meeting titles or assume a ticker exists.
+From the repository root:
 
 ```sh
+npm ci --prefix .github/ci
+node .github/ci/validate-meetings.js --write
 node .github/ci/validate-meetings.js
-node --test .github/ci/*.test.js
+node --test .github/ci/meetings.test.js
 ```
+
+The check without `--write` rejects a stale generated feed. Publishing its
+contents still requires review of the actual issuer notice and public page.
 
 Use the exact HTTPS source and no credentials. The publisher should verify that its host permits credential-free cross-origin requests before enabling extension fetch. If it does not, link users directly to the official record instead of labeling a cached or copied file as authoritative.
 

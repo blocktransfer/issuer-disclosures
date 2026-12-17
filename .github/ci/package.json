@@ -1,0 +1,7 @@
+{
+  "name": "issuer-disclosures",
+  "private": true,
+  "devDependencies": {
+    "parse5": "7.3.0"
+  }
+}

@@ -10,8 +10,11 @@ const sample = {
   noticeUrl: "https://issuers.info/9999999999/" + notice,
 };
 const input = (...meetings) => ({ schemaVersion: 1, source: src, updatedAt: "2026-12-17T12:00:00Z", meetings });
+const document = (body, head = "") =>
+  '<!doctype html><html><head><title>Issuer</title>' + head +
+  '</head><body data-tad-status="active">' + body + '</body></html>';
 const context = {
-  readIssuer: () => '<body data-tad-status="active"><a href="' + notice + '">Notice</a></body>',
+  readIssuer: () => document('<a href="' + notice + '">Notice</a>'),
   hasNotice: () => true,
 };
 test("empty unpublished record and synthetic approved notice validate", () => {
@@ -20,10 +23,10 @@ test("empty unpublished record and synthetic approved notice validate", () => {
 });
 test("archived or noindex issuers and unpublished notices cannot appear", () => {
   for (const overrides of [
-    { readIssuer: () => '<body data-tad-status="archived">' },
-    { readIssuer: () => '<meta content="noindex"><body data-tad-status="active">' },
-    { readIssuer: () => '<body data-tad-status="active">' },
-    { readIssuer: () => '<body data-tad-status="active"><!-- <a href="' + notice + '">draft</a> -->' },
+    { readIssuer: () => document('<a href="' + notice + '">Notice</a>').replace('active', 'archived') },
+    { readIssuer: () => document('<a href="' + notice + '">Notice</a>', '<meta name="robots" content="noindex">') },
+    { readIssuer: () => document('') },
+    { readIssuer: () => document('<!-- Draft notice, not a published link. -->') },
     { hasNotice: () => false },
   ]) assert.throws(() => checkManifest(input(sample), { ...context, ...overrides }));
 });
@@ -40,18 +43,23 @@ test("watch origin must be approved and a cancelled meeting cannot have a watch 
   assert.throws(() => checkManifest(input({ ...sample, status: "cancelled", watchUrl }), context), /Cancelled/);
 });
 
-test("search name and ticker must match explicit active issuer metadata", () => {
-  const name = "Synthetic Holdings";
-  const ticker = "SYN.T";
-  const publicPage = (identity, status = "active") =>
-    '<body data-tad-status="' + status + '"><script id="issuer-search-identity" type="application/json">' +
-    JSON.stringify(identity) + '</script><a href="' + notice + '">Notice</a></body>';
-  const verify = (data, identity, status) =>
-    checkManifest(input({...sample, ...data}), {...context, readIssuer: () => publicPage(identity, status)});
-  verify({issuerName:name,ticker}, {issuerName:name,ticker});
-  verify({issuerName:name}, {issuerName:name});
-  assert.throws(() => verify({issuerName:name,ticker:"WRONG"}, {issuerName:name,ticker}), /identity/);
-  assert.throws(() => verify({ticker}, {issuerName:name,ticker}), /identity/);
-  assert.throws(() => verify({issuerName:name}, {issuerName:name,ticker}), /identity/);
-  assert.throws(() => verify({issuerName:name,ticker}, {issuerName:name,ticker}, "archived"), /active/);
+test("only parsed links in valid issuer documents count", () => {
+  const verify = html => checkManifest(input(sample), { ...context, readIssuer: () => html });
+  verify(document('<a class="notice" href="' + notice + '">Meeting notice</a>'));
+  assert.throws(() => verify(document('<p>Meeting notice is being prepared.</p>')), /linked/);
+  assert.throws(() => verify(document('<p>Meeting notice is being prepared.</p>').slice(0, -7) + '<'), /indexable/);
+});
+
+test("public identity is inherited, changes with the page, and never guessed", () => {
+  const fromPage = (ticker, name = "Example Company") => {
+    const html = document('<a href="' + notice + '">Notice</a>',
+      ticker ? '<meta name="issuer:ticker" content="' + ticker + '">' : '')
+      .replace('<title>Issuer</title>', '<title>' + name + ' - Issuers.info</title>');
+    return checkManifest(input(sample), { ...context, readIssuer: () => html }).meetings[0];
+  };
+  assert.deepEqual(fromPage("EXM"), { ...sample, issuerName: "Example Company", ticker: "EXM" });
+  assert.deepEqual(fromPage("NEW", "New Company"), { ...sample, issuerName: "New Company", ticker: "NEW" });
+  assert.deepEqual(fromPage(), { ...sample, issuerName: "Example Company" });
+  assert.throws(() => checkManifest(input({ ...sample, ticker: "EXM" }), context), /Invalid/);
+  assert.throws(() => checkManifest(input({ ...sample, issuerName: "Manually entered" }), context), /Invalid/);
 });

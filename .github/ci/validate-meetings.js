@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { parse } = require("parse5");
 
 const origin = "https://issuers.info";
 const source = origin + "/meetings/v1.json";
@@ -13,6 +14,51 @@ const date = value => {
 const fields = (x, keys) => x && typeof x === "object" && !Array.isArray(x)
   && Object.keys(x).every(key => keys.includes(key));
 
+const htmlNamespace = "http://www.w3.org/1999/xhtml";
+const attr = (node, name) => node.attrs?.find(attribute => attribute.name === name && !attribute.namespace)?.value;
+
+function inspectIssuer(html, notice) {
+  const inactive = { indexable: false, linked: false };
+  if (typeof html !== "string" || /\bnoindex\b/i.test(html)) return inactive;
+
+  let malformed = false;
+  const document = parse(html, { sourceCodeLocationInfo: true, onParseError: () => { malformed = true; } });
+  if (malformed) return inactive;
+  const elements = (parent, tag) => parent?.childNodes?.find(node =>
+    node.namespaceURI === htmlNamespace && node.tagName === tag);
+  const body = elements(elements(document, "html"), "body");
+  if (!body?.sourceCodeLocation?.startTag?.attrs?.["data-tad-status"] || attr(body, "data-tad-status")?.toLowerCase() !== "active")
+    return inactive;
+
+  const head = elements(elements(document, "html"), "head");
+  const title = elements(head, "title")?.childNodes?.map(node => node.value || "").join("").trim();
+  const name = /^(.*?) - Issuers\.info$/u.exec(title || "")?.[1]?.trim();
+  const tickers = (head?.childNodes || []).filter(node => node.namespaceURI === htmlNamespace
+    && node.tagName === "meta" && attr(node, "name")?.toLowerCase() === "issuer:ticker");
+  const ticker = tickers.length === 1 ? attr(tickers[0], "content") : undefined;
+  const issuer = {};
+  if (name && name.length <= 140 && !/[\u0000-\u001f\u007f]/u.test(name)) issuer.issuerName = name;
+  if (tickers.length) {
+    if (!issuer.issuerName || typeof ticker !== "string" || !/^[A-Z][A-Z0-9.-]{0,15}$/.test(ticker))
+      throw Error("Invalid or ambiguous public issuer ticker");
+    issuer.ticker = ticker;
+  }
+  let linked = false;
+  const stack = [[document, false]];
+  while (stack.length) {
+    const [node, inBody] = stack.pop();
+    if (node.namespaceURI === htmlNamespace) {
+      if (node.tagName === "meta" && /\b(?:noindex|none)\b/i.test(attr(node, "content") || ""))
+        return inactive;
+      // Relative disclosure links must resolve against the canonical page URL.
+      if (node.tagName === "base" && attr(node, "href") !== undefined) return inactive;
+      if (inBody && node.tagName === "a" && attr(node, "href") === notice) linked = true;
+    }
+    for (const child of node.childNodes || []) stack.push([child, inBody || node === body]);
+  }
+  return { indexable: true, linked, issuer };
+}
+
 function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) {
   if (!fields(x, ["schemaVersion", "source", "updatedAt", "meetings"])
       || x.schemaVersion !== 1 || x.source !== source || !Array.isArray(x.meetings)
@@ -21,8 +67,9 @@ function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) 
   }
 
   const seen = new Set();
+  const meetings = [];
   for (const row of x.meetings) {
-    if (!fields(row, ["id", "issuerCik", "title", "startsAt", "status", "issuerPage", "noticeUrl", "watchUrl", "issuerName", "ticker"])
+    if (!fields(row, ["id", "issuerCik", "title", "startsAt", "status", "issuerPage", "noticeUrl", "watchUrl"])
         || typeof row.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,95}$/.test(row.id) || seen.has(row.id)
         || typeof row.issuerCik !== "string" || !/^[1-9]\d{0,9}$/.test(row.issuerCik)
         || typeof row.title !== "string" || !row.title.trim() || row.title.length > 140
@@ -32,32 +79,12 @@ function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) 
     seen.add(row.id);
     const issuerPath = "/" + row.issuerCik + "/";
     if (row.issuerPage !== origin + issuerPath) throw Error("Expected the canonical issuer page");
-    const sourceHtml = readIssuer(row.issuerCik);
-    const html = typeof sourceHtml === "string" ? sourceHtml.replace(/<!--[\s\S]*?-->/g, "") : null;
-    // Publication must be affirmative. An existing GitHub file or an omitted archive marker is not approval.
-    if (typeof html !== "string" || !/<body\b[^>]*\sdata-tad-status=["']active["']/i.test(html)
-        || /\bnoindex\b/i.test(html)) {
-      throw Error("The issuer page is not explicitly active and publicly indexable");
-    }
-    if (row.issuerName !== undefined || row.ticker !== undefined) {
-      const matches = [...html.matchAll(/<script id="issuer-search-identity" type="application\/json">([\s\S]*?)<\/script>/g)];
-      let identity;
-      try { if (matches.length === 1) identity = JSON.parse(matches[0][1]); } catch {}
-      const name = row.issuerName;
-      const ticker = row.ticker;
-      if (!fields(identity, ["issuerName", "ticker"])
-          || typeof name !== "string" || !name || name !== name.trim() || name.length > 140
-          || identity.issuerName !== name
-          || (ticker !== undefined && (typeof ticker !== "string" || !/^[A-Z][A-Z0-9.-]{0,15}$/.test(ticker)))
-          || identity.ticker !== ticker) {
-        throw Error("Search identity must match the active issuer's published identity");
-      }
-    }
     if (typeof row.noticeUrl !== "string" || !row.noticeUrl.startsWith(origin + issuerPath))
       throw Error("Meeting notice must be in the issuer's public disclosure path");
     const notice = row.noticeUrl.slice((origin + issuerPath).length);
-    const linked = [...html.matchAll(/<a\b[^>]*\shref=(["'])([^"'<>]+)\1/gi)]
-      .some(([, , href]) => href === notice);
+    // Publication must be affirmative on the actual issuer document.
+    const { indexable, linked, issuer } = inspectIssuer(readIssuer(row.issuerCik), notice);
+    if (!indexable) throw Error("The issuer page is not explicitly active and publicly indexable");
     if (!/^(?:doc|def)\/[a-zA-Z0-9_-]+\.pdf$/.test(notice)
         || !linked
         || !hasNotice(row.issuerCik, notice)) {
@@ -72,7 +99,9 @@ function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) 
         throw Error("Watch URLs require an explicitly approved public origin");
       }
     }
+    meetings.push({ ...row, ...issuer });
   }
+  return { ...x, meetings };
 }
 function containedFile(file) {
   try {
@@ -82,7 +111,9 @@ function containedFile(file) {
 }
 
 if (require.main === module) {
-  checkManifest(JSON.parse(fs.readFileSync(path.join(root, "meetings/v1.json"), "utf8")), {
+  const draft = JSON.parse(fs.readFileSync(path.join(root, ".github/ci/meetings-draft.json"), "utf8"));
+  const publishedPath = path.join(root, "meetings/v1.json");
+  const manifest = checkManifest(draft, {
     readIssuer(cik) {
       const file = containedFile(cik + "/index.html");
       return file && fs.readFileSync(file, "utf8");
@@ -91,6 +122,14 @@ if (require.main === module) {
     // Add an origin only after its public meeting host and publication process are approved.
     approvedWatchOrigins: [],
   });
+  const expected = JSON.stringify(manifest, null, 2) + "\n";
+  if (process.argv[2] === "--write" && process.argv.length === 3) {
+    fs.writeFileSync(publishedPath, expected);
+  } else if (process.argv.length !== 2) {
+    throw Error("Use --write to regenerate the public meeting manifest.");
+  } else if (fs.readFileSync(publishedPath, "utf8") !== expected) {
+    throw Error("Public meeting manifest is stale. Regenerate it from the verified draft and issuer pages.");
+  }
   console.log("Public meeting manifest validated.");
 }
 

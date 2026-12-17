@@ -1,15 +1,49 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
 <head>
-  <title>TAD3 Issuers</title>
-  <meta name="viewport" content="width=device-width">
-  <link rel="stylesheet" type="text/css" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Issuer disclosure archive service. Learn what documents are available and where to search for SEC filings.">
+  <meta name="color-scheme" content="light">
+  <title>Issuer disclosures | Issuers.info</title>
+  <link rel="stylesheet" href="homepage.css">
+  <script defer src="getFooter.js"></script>
 </head>
 <body class="homepage">
-<img src="logo.png" alt="Issuers.info Logo" class="issuer-logo" style="max-width: 250px;">
-<div class="main" style="max-width: 400px; font-size: 18pt;">
-  <p class="noindent">There are no active issuers at this time.</p>
-</div>
-<script src="getFooter.js"></script>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="wordmark" href="/" aria-label="Issuers.info home">Issuers<span>.info</span></a>
+      <a class="text-link" href="#filing-search">Find filings <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="eyebrow">DISCLOSURE ARCHIVE</p>
+          <h1>Issuer<br>disclosures.</h1>
+          <p class="intro">Find financial statements, issuer reports, and proxy materials in one place.</p>
+          <p class="status"><span aria-hidden="true"></span>No active issuers at this time</p>
+        </div>
+        <div class="lookup" id="filing-search">
+          <p class="eyebrow">01 / SEC FILINGS</p>
+          <h2>Find public filings</h2>
+          <p>To look up SEC filings, use EDGAR. Search by company name, ticker, or Central Index Key (CIK).</p>
+          <a class="text-link" href="https://www.sec.gov/edgar/search/">Search SEC EDGAR <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+    <section class="library wrap" aria-labelledby="library-title">
+      <p class="eyebrow">02 / DOCUMENTS</p>
+      <h2 id="library-title">What you can find</h2>
+      <ul class="categories">
+        <li><span class="category-index" aria-hidden="true">01</span><h3>Financial statements</h3><p>Balance sheets and statements of profit, loss, and retained earnings.</p></li>
+        <li><span class="category-index" aria-hidden="true">02</span><h3>Issuer reports</h3><p>Annual, quarterly, and other documents published by issuers.</p></li>
+        <li><span class="category-index" aria-hidden="true">03</span><h3>Proxy materials</h3><p>Definitive proxy statements for annual and special meetings.</p></li>
+      </ul>
+      <p class="archive-note">Not every issuer page contains every document type. Archived disclosures may not reflect current information.</p>
+    </section>
+  </main>
 </body>
 </html>

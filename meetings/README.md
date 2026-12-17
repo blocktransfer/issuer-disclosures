@@ -30,3 +30,23 @@ contents still requires review of the actual issuer notice and public page.
 Use the exact HTTPS source and no credentials. The publisher should verify that its host permits credential-free cross-origin requests before enabling extension fetch. If it does not, link users directly to the official record instead of labeling a cached or copied file as authoritative.
 
 Never include a stream key, private meeting or ingress URL, shareholder credentials, attendance list, contact information, consent detail, or eligibility records. The feed is a distribution aid, not a substitute for the issuer’s official notice or voting instructions.
+
+## Read-only issuer meetings endpoint
+
+Fetch `GET /meetings/by-issuer.v1.json` for a static JSON object keyed
+by unpadded issuer CIK in `byIssuer`. Each value is the list of official
+meeting records for that issuer, including cancelled records. `updatedAt: null`
+means no approved records have been published. An absent CIK means this feed
+has no records for it, not that the issuer has no meetings. The existing
+`GET /meetings/v1.json` remains the canonical flat feed for Issuers Live.
+Both files are generated from the same reviewed draft with no logging or
+per-visitor computation in this repository.
+
+An optional `edgarNoticeUrl` may accompany a meeting when the publishing
+reviewer confirms that exact [SEC EDGAR archive document](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)
+contains the same issuer’s meeting notice. Copy the public document URL only
+after verifying its issuer, meeting, date and notice text. The validator checks
+the URL shape and matching issuer CIK offline; it does not establish that a
+filing is authentic, available, or actually contains the notice. Do not infer
+a submission or add an EDGAR link solely because the issuer files with the SEC.
+The approved on-site notice remains required and primary.

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "source": "https://issuers.info/meetings/by-issuer.v1.json",
+  "recordSource": "https://issuers.info/meetings/v1.json",
+  "updatedAt": null,
+  "byIssuer": {}
+}

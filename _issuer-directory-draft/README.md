@@ -1,24 +1,49 @@
 # Draft: Issuers.info public directory contract
 
-This folder is a standalone prototype, not a site page, live function, database client, or deployment configuration. It uses no AWS credentials, stored records, network requests, or existing issuer routes. The underscore-prefixed directory is not intended as a Jekyll output path; confirm its exclusion in a preview before any integration.
-
-Run the synthetic contract tests with Node 22 or later:
+This is a standalone synthetic prototype, not a site page, AWS client, live
+function, or deployment configuration. It uses no AWS credentials, real table
+records, network requests, or existing issuer routes.
 
 ```sh
 node --test _issuer-directory-draft/projection.test.mjs
 node _issuer-directory-draft/synthetic-demo.mjs --demo
 ```
 
-## One source, one public contract
+## One current row, one publication decision
 
-Keep approved issuer information with the existing authoritative DynamoDB issuer row. The draft expects dedicated, reviewed publication fields: `directoryPublicationV1`, `directoryIssuerName`, `directoryTicker`, and `directoryDescription`. No field is backfilled from legacy values automatically. The publication marker is unrelated to the existing issuer regulatory classification; missing or withdrawn approval yields the same 404 as a missing issuer. Use field-level review to keep identifiers, contact details, and nonpublic text out of the approved values. The output never serializes the row, nested maps, or unreviewed fields.
+A row in the authoritative DynamoDB issuer `data` table is the publication
+decision for the current directory. No second approval marker, copied identity
+field, or manual list of CIKs is consulted. The v1 projection emits the documented
+public attributes: numeric `CIK` as canonical decimal text, `name` as
+`issuerName`, optional `ticker` unchanged when present, and `desc` as
+`description`. Rows with invalid public field types are not displayed. A valid
+row without a ticker publishes no ticker. Private, unexpected, or unrecognized
+attributes are not passed through. Confirm the schema of any additional public
+attributes before adding them to the projection and consumer.
 
-The proposed versioned GET route is `/api/v1/issuers/<canonical CIK>`. New reads are constrained to a numeric CIK key and a five-attribute projection. The site’s example uses only the v1 contract; it refuses unexpected fields and escapes public strings. The CIK list is discovery input, not publication authority, and starts empty. No URLs are emitted because this proposal does not establish a reviewed map of eligible public pages; archived or noindex pages must not be linked or reclassified.
+The proposed read-only routes are `GET /api/v1/issuers/<CIK>` and the bounded
+listing `GET /api/v1/issuers?after=<CIK>`. Listing discovery comes from current
+rows, sorted by numeric CIK with an exclusive cursor. The first page has no
+cursor. The sample renderer filters a retrieved page by name, CIK or ticker;
+it does not claim full-table search. It escapes values, starts empty when there
+are no rows, and fails closed on unavailability or invalid projected data.
 
-## Deployment sequence, subject to review
+A current directory row does not reclassify, link to or alter the indexability
+of a separate archived or noindex static issuer page. The prototype emits no
+issuer page URLs and changes no legacy routes or directives.
 
-1. Approve the field ownership, reviewer workflow, and eligible directory scope. Keep current archive directives and regulatory flags unchanged. Prohibit publication approval for preserved archive or noindex entries. Start with no approved rows and no discovery list.
-2. In an isolated nonproduction environment, add a separate handler role limited to GetItem on the intended table with a ProjectionExpression mapping aliases to exactly the five declared fields. Verify the IAM attributes constraint and strongly consistent read against that deployment. Do not grant Scan, table writes, or invoke permissions to the site renderer. Do not adapt the existing public serializer.
-3. Verify missing, ineligible, withdrawn, and mismatched CIKs; errors, malformed responses, and attempted reads of nonapproved attributes; and empty site output. Verify built output does not contain this folder, raw records, or fixtures, and existing legacy routes and archive directives are unchanged.
-4. Enable a reviewed public pilot only through a separate change. Serve the API directly with no-store. Prefer rendering against it at request time so revocation takes effect immediately; the static example is a deterministic test only. If a static build is chosen later, revocation also requires immediate rebuild and cache purge. Do not promote a candidate build after a lookup/schema failure.
-5. Roll back by disabling the site consumer and the separate v1 route first, then removing pilot publication approvals using the approved record workflow. If any listing was published statically, purge it and verify it is absent from served HTML and indexes. Leave the existing issuer data and legacy routes as they were. Remediation for existing public API exposure is a separate security-reviewed change and is not implemented here.
+## Deployment decisions still open
+
+- Bind a read-only adapter to the authoritative table and project the declared
+  attributes only. Validate point reads against the exact numeric key with
+  consistent reads. Select an appropriate bounded, ordered source for discovery;
+  this prototype does not assume that a raw DynamoDB Scan is sorted, fully
+  consistent, or suitable for the public listing.
+- Use no-store and publish only responses from current source data. Test source
+  removal, listing freshness and cache behavior before rollout. DynamoDB TTL
+  deletion is asynchronous: do not promise instant withdrawal when TTL alone
+  is used. A service-level deadline would need a documented field and contract.
+  If using static generation, define a rebuild and cache-purge procedure before
+  launch. Existing issuer records and archive directives are outside this PR.
+- Verify the prototype directory is excluded from the built site. Use a separate
+  reviewed change for AWS wiring, production rollout, and rollback.

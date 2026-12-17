@@ -4,6 +4,7 @@ const { parse } = require("parse5");
 
 const origin = "https://issuers.info";
 const source = origin + "/meetings/v1.json";
+const issuerIndexSource = origin + "/meetings/by-issuer.v1.json";
 const root = path.resolve(__dirname, "../..");
 const date = value => {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value))
@@ -59,6 +60,23 @@ function inspectIssuer(html, notice) {
   return { indexable: true, linked, issuer };
 }
 
+function checkEdgarNotice(value, cik) {
+  const archive = "https://www.sec.gov/Archives/edgar/data/" + cik + "/";
+  if (typeof value !== "string" || value.length > 300 || !value.startsWith(archive)
+      || !/^\d{18}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\.(?:htm|html|pdf)$/u.test(value.slice(archive.length))) {
+    throw Error("EDGAR notice must be a canonical SEC archive document for the same issuer");
+  }
+}
+
+function issuerIndex(manifest) {
+  const byIssuer = Object.create(null);
+  for (const { issuerCik, ...meeting } of manifest.meetings) {
+    (byIssuer[issuerCik] ||= []).push({ issuerCik, ...meeting });
+  }
+  return { schemaVersion: 1, source: issuerIndexSource, recordSource: source,
+    updatedAt: manifest.updatedAt, byIssuer };
+}
+
 function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) {
   if (!fields(x, ["schemaVersion", "source", "updatedAt", "meetings"])
       || x.schemaVersion !== 1 || x.source !== source || !Array.isArray(x.meetings)
@@ -69,7 +87,7 @@ function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) 
   const seen = new Set();
   const meetings = [];
   for (const row of x.meetings) {
-    if (!fields(row, ["id", "issuerCik", "title", "startsAt", "status", "issuerPage", "noticeUrl", "watchUrl"])
+    if (!fields(row, ["id", "issuerCik", "title", "startsAt", "status", "issuerPage", "noticeUrl", "watchUrl", "edgarNoticeUrl"])
         || typeof row.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,95}$/.test(row.id) || seen.has(row.id)
         || typeof row.issuerCik !== "string" || !/^[1-9]\d{0,9}$/.test(row.issuerCik)
         || typeof row.title !== "string" || !row.title.trim() || row.title.length > 140
@@ -90,6 +108,8 @@ function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) 
         || !hasNotice(row.issuerCik, notice)) {
       throw Error("Meeting notice must already be linked from the issuer page and exist");
     }
+
+    if (row.edgarNoticeUrl !== undefined) checkEdgarNotice(row.edgarNoticeUrl, row.issuerCik);
 
     if (row.watchUrl !== undefined) {
       if (row.status !== "scheduled") throw Error("Cancelled meetings cannot have a watch link");
@@ -112,7 +132,6 @@ function containedFile(file) {
 
 if (require.main === module) {
   const draft = JSON.parse(fs.readFileSync(path.join(root, ".github/ci/meetings-draft.json"), "utf8"));
-  const publishedPath = path.join(root, "meetings/v1.json");
   const manifest = checkManifest(draft, {
     readIssuer(cik) {
       const file = containedFile(cik + "/index.html");
@@ -122,15 +141,18 @@ if (require.main === module) {
     // Add an origin only after its public meeting host and publication process are approved.
     approvedWatchOrigins: [],
   });
-  const expected = JSON.stringify(manifest, null, 2) + "\n";
-  if (process.argv[2] === "--write" && process.argv.length === 3) {
-    fs.writeFileSync(publishedPath, expected);
-  } else if (process.argv.length !== 2) {
-    throw Error("Use --write to regenerate the public meeting manifest.");
-  } else if (fs.readFileSync(publishedPath, "utf8") !== expected) {
-    throw Error("Public meeting manifest is stale. Regenerate it from the verified draft and issuer pages.");
+  const args = process.argv.slice(2);
+  const write = args.length === 1 && args[0] === "--write";
+  if (args.length && !write) throw Error("Use --write to regenerate the public meeting feeds.");
+  for (const [relative, data] of [["meetings/v1.json", manifest],
+    ["meetings/by-issuer.v1.json", issuerIndex(manifest)]]) {
+    const file = path.join(root, relative);
+    const expected = JSON.stringify(data, null, 2) + "\n";
+    if (write) fs.writeFileSync(file, expected);
+    else if (fs.readFileSync(file, "utf8") !== expected)
+      throw Error(relative + " is stale. Regenerate both feeds from the reviewed draft.");
   }
-  console.log("Public meeting manifest validated.");
+  console.log("Public meeting feeds validated.");
 }
 
-module.exports = { checkManifest };
+module.exports = { checkManifest, issuerIndex };

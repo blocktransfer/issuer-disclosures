@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { checkManifest } = require("./validate-meetings");
+const { checkManifest, issuerIndex } = require("./validate-meetings");
 const src = "https://issuers.info/meetings/v1.json";
 const notice = "def/test-meeting.pdf";
 const sample = {
@@ -62,4 +62,29 @@ test("public identity is inherited, changes with the page, and never guessed", (
   assert.deepEqual(fromPage(), { ...sample, issuerName: "Example Company" });
   assert.throws(() => checkManifest(input({ ...sample, ticker: "EXM" }), context), /Invalid/);
   assert.throws(() => checkManifest(input({ ...sample, issuerName: "Manually entered" }), context), /Invalid/);
+});
+
+test("EDGAR provenance accepts only a matching issuer's exact SEC archive document", () => {
+  const canonical = "https://www.sec.gov/Archives/edgar/data/9999999999/000000000027000001/meeting.htm";
+  const withEdgar = { ...sample, edgarNoticeUrl: canonical };
+  assert.deepEqual(checkManifest(input(withEdgar), context).meetings[0], withEdgar);
+  for (const url of [canonical.replace("9999999999", "9999999998"),
+    canonical.replace("www.sec.gov", "sec.example.test"),
+    canonical.replace("000000000027000001", "not-an-accession"),
+    canonical.replace("meeting.htm", "submission.zip"),
+    canonical + "?tracking=example", canonical + "#section"]) {
+    assert.throws(() => checkManifest(input({ ...sample, edgarNoticeUrl: url }), context), /canonical SEC archive/);
+  }
+  assert.throws(() => checkManifest(input(withEdgar), { ...context, hasNotice: () => false }), /already be linked/);
+});
+
+test("issuer index keeps status and omits unknown issuers, including when unpublished", () => {
+  const unpublished = issuerIndex(checkManifest({ ...input(), updatedAt: null }, context));
+  assert.equal(unpublished.updatedAt, null);
+  assert.deepEqual(Object.keys(unpublished.byIssuer), []);
+  const cancelled = { ...sample, id: "demo-cancelled", status: "cancelled" };
+  const indexed = issuerIndex(checkManifest(input(sample, cancelled), context));
+  assert.equal(indexed.recordSource, src);
+  assert.deepEqual(indexed.byIssuer[sample.issuerCik], [sample, cancelled]);
+  assert.equal(indexed.byIssuer["9999999998"], undefined);
 });

@@ -56,6 +56,11 @@ Leading zeros are excluded from CIKs and file name months or days.
   - YYYY-M-D_annual.pdf
   - YYYY-M-D_special.pdf
 
+## Validate public meetings
+
+Run `npm ci --prefix .github/ci` and `node --test .github/ci/meetings.test.js` from the repository root.
+Use `node .github/ci/validate-meetings.js` to validate the checked-in manifest.
+
 ## Disclaimer
 
 The documents provided here are for informational purposes only and should not be considered as financial advice, an endorsement of any investment opportunity, or a securities offering solicitation. Always consult with qualified financial professionals before making any investment decisions.

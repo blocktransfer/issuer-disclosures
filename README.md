@@ -52,7 +52,7 @@ Leading zeros are excluded from CIKs and file name months or days.
 ## Validate public meetings
 
 Run `npm ci --prefix .github/ci` and `node --test .github/ci/meetings.test.js` from the repository root.
-Use `node .github/ci/validate-meetings.js` to validate the checked-in manifest.
+See [publishing meetings](meetings/README.md) for regenerating and validating the checked-in manifest.
 
 ## Disclaimer
 

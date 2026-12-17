@@ -49,3 +49,17 @@ test("only parsed links in valid issuer documents count", () => {
   assert.throws(() => verify(document('<p>Meeting notice is being prepared.</p>')), /linked/);
   assert.throws(() => verify(document('<p>Meeting notice is being prepared.</p>').slice(0, -7) + '<'), /indexable/);
 });
+
+test("public identity is inherited, changes with the page, and never guessed", () => {
+  const fromPage = (ticker, name = "Example Company") => {
+    const html = document('<a href="' + notice + '">Notice</a>',
+      ticker ? '<meta name="issuer:ticker" content="' + ticker + '">' : '')
+      .replace('<title>Issuer</title>', '<title>' + name + ' - Issuers.info</title>');
+    return checkManifest(input(sample), { ...context, readIssuer: () => html }).meetings[0];
+  };
+  assert.deepEqual(fromPage("EXM"), { ...sample, issuerName: "Example Company", ticker: "EXM" });
+  assert.deepEqual(fromPage("NEW", "New Company"), { ...sample, issuerName: "New Company", ticker: "NEW" });
+  assert.deepEqual(fromPage(), { ...sample, issuerName: "Example Company" });
+  assert.throws(() => checkManifest(input({ ...sample, ticker: "EXM" }), context), /Invalid/);
+  assert.throws(() => checkManifest(input({ ...sample, issuerName: "Manually entered" }), context), /Invalid/);
+});

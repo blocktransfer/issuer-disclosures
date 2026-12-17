@@ -30,6 +30,19 @@ function inspectIssuer(html, notice) {
   if (!body?.sourceCodeLocation?.startTag?.attrs?.["data-tad-status"] || attr(body, "data-tad-status")?.toLowerCase() !== "active")
     return inactive;
 
+  const head = elements(elements(document, "html"), "head");
+  const title = elements(head, "title")?.childNodes?.map(node => node.value || "").join("").trim();
+  const name = /^(.*?) - Issuers\.info$/u.exec(title || "")?.[1]?.trim();
+  const tickers = (head?.childNodes || []).filter(node => node.namespaceURI === htmlNamespace
+    && node.tagName === "meta" && attr(node, "name")?.toLowerCase() === "issuer:ticker");
+  const ticker = tickers.length === 1 ? attr(tickers[0], "content") : undefined;
+  const issuer = {};
+  if (name && name.length <= 140 && !/[\u0000-\u001f\u007f]/u.test(name)) issuer.issuerName = name;
+  if (tickers.length) {
+    if (!issuer.issuerName || typeof ticker !== "string" || !/^[A-Z][A-Z0-9.-]{0,15}$/.test(ticker))
+      throw Error("Invalid or ambiguous public issuer ticker");
+    issuer.ticker = ticker;
+  }
   let linked = false;
   const stack = [[document, false]];
   while (stack.length) {
@@ -43,7 +56,7 @@ function inspectIssuer(html, notice) {
     }
     for (const child of node.childNodes || []) stack.push([child, inBody || node === body]);
   }
-  return { indexable: true, linked };
+  return { indexable: true, linked, issuer };
 }
 
 function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) {
@@ -54,6 +67,7 @@ function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) 
   }
 
   const seen = new Set();
+  const meetings = [];
   for (const row of x.meetings) {
     if (!fields(row, ["id", "issuerCik", "title", "startsAt", "status", "issuerPage", "noticeUrl", "watchUrl"])
         || typeof row.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,95}$/.test(row.id) || seen.has(row.id)
@@ -69,7 +83,7 @@ function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) 
       throw Error("Meeting notice must be in the issuer's public disclosure path");
     const notice = row.noticeUrl.slice((origin + issuerPath).length);
     // Publication must be affirmative on the actual issuer document.
-    const { indexable, linked } = inspectIssuer(readIssuer(row.issuerCik), notice);
+    const { indexable, linked, issuer } = inspectIssuer(readIssuer(row.issuerCik), notice);
     if (!indexable) throw Error("The issuer page is not explicitly active and publicly indexable");
     if (!/^(?:doc|def)\/[a-zA-Z0-9_-]+\.pdf$/.test(notice)
         || !linked
@@ -85,7 +99,9 @@ function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) 
         throw Error("Watch URLs require an explicitly approved public origin");
       }
     }
+    meetings.push({ ...row, ...issuer });
   }
+  return { ...x, meetings };
 }
 function containedFile(file) {
   try {
@@ -95,7 +111,9 @@ function containedFile(file) {
 }
 
 if (require.main === module) {
-  checkManifest(JSON.parse(fs.readFileSync(path.join(root, "meetings/v1.json"), "utf8")), {
+  const draft = JSON.parse(fs.readFileSync(path.join(root, ".github/ci/meetings-draft.json"), "utf8"));
+  const publishedPath = path.join(root, "meetings/v1.json");
+  const manifest = checkManifest(draft, {
     readIssuer(cik) {
       const file = containedFile(cik + "/index.html");
       return file && fs.readFileSync(file, "utf8");
@@ -104,6 +122,14 @@ if (require.main === module) {
     // Add an origin only after its public meeting host and publication process are approved.
     approvedWatchOrigins: [],
   });
+  const expected = JSON.stringify(manifest, null, 2) + "\n";
+  if (process.argv[2] === "--write" && process.argv.length === 3) {
+    fs.writeFileSync(publishedPath, expected);
+  } else if (process.argv.length !== 2) {
+    throw Error("Use --write to regenerate the public meeting manifest.");
+  } else if (fs.readFileSync(publishedPath, "utf8") !== expected) {
+    throw Error("Public meeting manifest is stale. Regenerate it from the verified draft and issuer pages.");
+  }
   console.log("Public meeting manifest validated.");
 }
 

@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { parse } = require("parse5");
 
 const origin = "https://issuers.info";
 const source = origin + "/meetings/v1.json";
@@ -12,6 +13,38 @@ const date = value => {
 };
 const fields = (x, keys) => x && typeof x === "object" && !Array.isArray(x)
   && Object.keys(x).every(key => keys.includes(key));
+
+const htmlNamespace = "http://www.w3.org/1999/xhtml";
+const attr = (node, name) => node.attrs?.find(attribute => attribute.name === name && !attribute.namespace)?.value;
+
+function inspectIssuer(html, notice) {
+  const inactive = { indexable: false, linked: false };
+  if (typeof html !== "string" || /\bnoindex\b/i.test(html)) return inactive;
+
+  let malformed = false;
+  const document = parse(html, { sourceCodeLocationInfo: true, onParseError: () => { malformed = true; } });
+  if (malformed) return inactive;
+  const elements = (parent, tag) => parent?.childNodes?.find(node =>
+    node.namespaceURI === htmlNamespace && node.tagName === tag);
+  const body = elements(elements(document, "html"), "body");
+  if (!body?.sourceCodeLocation?.startTag?.attrs?.["data-tad-status"] || attr(body, "data-tad-status")?.toLowerCase() !== "active")
+    return inactive;
+
+  let linked = false;
+  const stack = [[document, false]];
+  while (stack.length) {
+    const [node, inBody] = stack.pop();
+    if (node.namespaceURI === htmlNamespace) {
+      if (node.tagName === "meta" && /\b(?:noindex|none)\b/i.test(attr(node, "content") || ""))
+        return inactive;
+      // Relative disclosure links must resolve against the canonical page URL.
+      if (node.tagName === "base" && attr(node, "href") !== undefined) return inactive;
+      if (inBody && node.tagName === "a" && attr(node, "href") === notice) linked = true;
+    }
+    for (const child of node.childNodes || []) stack.push([child, inBody || node === body]);
+  }
+  return { indexable: true, linked };
+}
 
 function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) {
   if (!fields(x, ["schemaVersion", "source", "updatedAt", "meetings"])
@@ -32,18 +65,12 @@ function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) 
     seen.add(row.id);
     const issuerPath = "/" + row.issuerCik + "/";
     if (row.issuerPage !== origin + issuerPath) throw Error("Expected the canonical issuer page");
-    const sourceHtml = readIssuer(row.issuerCik);
-    const html = typeof sourceHtml === "string" ? sourceHtml.replace(/<!--[\s\S]*?-->/g, "") : null;
-    // Publication must be affirmative. An existing GitHub file or an omitted archive marker is not approval.
-    if (typeof html !== "string" || !/<body\b[^>]*\sdata-tad-status=["']active["']/i.test(html)
-        || /\bnoindex\b/i.test(html)) {
-      throw Error("The issuer page is not explicitly active and publicly indexable");
-    }
     if (typeof row.noticeUrl !== "string" || !row.noticeUrl.startsWith(origin + issuerPath))
       throw Error("Meeting notice must be in the issuer's public disclosure path");
     const notice = row.noticeUrl.slice((origin + issuerPath).length);
-    const linked = [...html.matchAll(/<a\b[^>]*\shref=(["'])([^"'<>]+)\1/gi)]
-      .some(([, , href]) => href === notice);
+    // Publication must be affirmative on the actual issuer document.
+    const { indexable, linked } = inspectIssuer(readIssuer(row.issuerCik), notice);
+    if (!indexable) throw Error("The issuer page is not explicitly active and publicly indexable");
     if (!/^(?:doc|def)\/[a-zA-Z0-9_-]+\.pdf$/.test(notice)
         || !linked
         || !hasNotice(row.issuerCik, notice)) {

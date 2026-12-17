@@ -1,0 +1,7 @@
+/* Presentation only: archive directives and notice/document content stay in HTML. */
+body.issuer-page { margin: 0; padding: clamp(.65rem, 3vw, 2rem); line-height: 1.55; }
+body.issuer-page > .main { width: min(100%, 64rem); box-sizing: border-box; margin-inline: auto; }
+body.issuer-page .notice { border-inline-start: .28rem solid currentColor; overflow-wrap: anywhere; }
+body.issuer-page .issuer-logo { max-width: min(100%, 24rem); height: auto; }
+body.issuer-page a { overflow-wrap: anywhere; }
+body.issuer-page a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }

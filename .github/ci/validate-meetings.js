@@ -22,7 +22,7 @@ function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) 
 
   const seen = new Set();
   for (const row of x.meetings) {
-    if (!fields(row, ["id", "issuerCik", "title", "startsAt", "status", "issuerPage", "noticeUrl", "watchUrl"])
+    if (!fields(row, ["id", "issuerCik", "title", "startsAt", "status", "issuerPage", "noticeUrl", "watchUrl", "issuerName", "ticker"])
         || typeof row.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,95}$/.test(row.id) || seen.has(row.id)
         || typeof row.issuerCik !== "string" || !/^[1-9]\d{0,9}$/.test(row.issuerCik)
         || typeof row.title !== "string" || !row.title.trim() || row.title.length > 140
@@ -38,6 +38,20 @@ function checkManifest(x, { readIssuer, hasNotice, approvedWatchOrigins = [] }) 
     if (typeof html !== "string" || !/<body\b[^>]*\sdata-tad-status=["']active["']/i.test(html)
         || /\bnoindex\b/i.test(html)) {
       throw Error("The issuer page is not explicitly active and publicly indexable");
+    }
+    if (row.issuerName !== undefined || row.ticker !== undefined) {
+      const matches = [...html.matchAll(/<script id="issuer-search-identity" type="application\/json">([\s\S]*?)<\/script>/g)];
+      let identity;
+      try { if (matches.length === 1) identity = JSON.parse(matches[0][1]); } catch {}
+      const name = row.issuerName;
+      const ticker = row.ticker;
+      if (!fields(identity, ["issuerName", "ticker"])
+          || typeof name !== "string" || !name || name !== name.trim() || name.length > 140
+          || identity.issuerName !== name
+          || (ticker !== undefined && (typeof ticker !== "string" || !/^[A-Z][A-Z0-9.-]{0,15}$/.test(ticker)))
+          || identity.ticker !== ticker) {
+        throw Error("Search identity must match the active issuer's published identity");
+      }
     }
     if (typeof row.noticeUrl !== "string" || !row.noticeUrl.startsWith(origin + issuerPath))
       throw Error("Meeting notice must be in the issuer's public disclosure path");

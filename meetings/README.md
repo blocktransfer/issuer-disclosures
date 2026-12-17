@@ -6,6 +6,16 @@ A publishing reviewer should add a record only after the appropriate issuer has 
 
 Each record uses `id`, `issuerCik`, `title`, `startsAt`, `status` (`scheduled` or `cancelled`), `issuerPage`, and `noticeUrl`. The issuer page must explicitly be active and public. The PDF must already be linked from that exact issuer page. `watchUrl` is optional, disallowed on cancelled entries, and only permitted for a separately approved public origin. Initially no watch origins are enabled.
 
+For name search, an active issuer's public page must explicitly publish one identity block with the issuer-approved name and, only if applicable, its current ticker. Use this exact element, with the approved values replacing the illustrative example:
+
+```html
+<script id="issuer-search-identity" type="application/json">
+{"issuerName":"Example Company","ticker":"EXAMPLE"}
+</script>
+```
+
+Copy those values into the meeting record as optional `issuerName` and `ticker` fields. Omit both when no identity is published. An issuer with no approved ticker omits `ticker` in both places. A ticker cannot be published without the company name. When a ticker changes, correct the issuer page and all of its meeting records together. Do not derive names from meeting titles or assume a ticker exists.
+
 ```sh
 node .github/ci/validate-meetings.js
 node --test .github/ci/*.test.js

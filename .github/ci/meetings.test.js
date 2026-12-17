@@ -39,3 +39,19 @@ test("watch origin must be approved and a cancelled meeting cannot have a watch 
   checkManifest(input({ ...sample, watchUrl }), { ...context, approvedWatchOrigins: ["https://watch.example.test"] });
   assert.throws(() => checkManifest(input({ ...sample, status: "cancelled", watchUrl }), context), /Cancelled/);
 });
+
+test("search name and ticker must match explicit active issuer metadata", () => {
+  const name = "Synthetic Holdings";
+  const ticker = "SYN.T";
+  const publicPage = (identity, status = "active") =>
+    '<body data-tad-status="' + status + '"><script id="issuer-search-identity" type="application/json">' +
+    JSON.stringify(identity) + '</script><a href="' + notice + '">Notice</a></body>';
+  const verify = (data, identity, status) =>
+    checkManifest(input({...sample, ...data}), {...context, readIssuer: () => publicPage(identity, status)});
+  verify({issuerName:name,ticker}, {issuerName:name,ticker});
+  verify({issuerName:name}, {issuerName:name});
+  assert.throws(() => verify({issuerName:name,ticker:"WRONG"}, {issuerName:name,ticker}), /identity/);
+  assert.throws(() => verify({ticker}, {issuerName:name,ticker}), /identity/);
+  assert.throws(() => verify({issuerName:name}, {issuerName:name,ticker}), /identity/);
+  assert.throws(() => verify({issuerName:name,ticker}, {issuerName:name,ticker}, "archived"), /active/);
+});

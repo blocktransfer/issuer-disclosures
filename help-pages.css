@@ -1,0 +1,23 @@
+:root{font:16px/1.6 system-ui,sans-serif;color:#211930;background:#f6f3fa}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;grid-template-rows:auto 1fr auto}
+a{color:#5b2394;text-underline-offset:.18em}
+a:focus-visible{outline:3px solid #7340bf;outline-offset:4px}
+header,footer{padding:1.1rem max(1.25rem,calc((100vw - 72rem)/2));background:#fff}
+header{display:flex;justify-content:space-between;align-items:center;gap:1rem;border-bottom:1px solid #ded6ea}
+.brand{font-size:1.3rem;font-weight:800;color:#231832;text-decoration:none;letter-spacing:-.03em}
+.brand span{color:#6227a3}
+footer{border-top:1px solid #ded6ea;color:#544866;font-size:.875rem}
+main{padding:clamp(1.25rem,7vw,5rem);background:radial-gradient(ellipse at 6% 12%,#eee2ff,transparent 48%)}
+.card{padding:clamp(1.1rem,5vw,3.3rem);width:min(100%,48rem);margin:auto;border-radius:1.35rem;background:#fff;border:1px solid #dfd5eb;box-shadow:0 1rem 3rem #3e286016}
+.tag{font-size:.82rem;font-weight:800;text-transform:uppercase;letter-spacing:.075em;color:#592797;margin-top:0}
+h1{line-height:1.12;font-size:clamp(2rem,6vw,3.3rem);letter-spacing:-.045em;margin:.3em 0}
+.lead{max-width:58ch;color:#443952}
+ol{padding-left:1.55rem}
+li{padding:.25rem .1rem}
+.note{border-left:.3rem solid #7441ba;background:#f3ecfc;padding:.7rem .9rem}
+.actions{display:flex;gap:.65rem;flex-wrap:wrap;margin-top:1.3rem}
+.actions a{border-radius:.5rem;padding:.65rem .95rem;font-weight:700;text-decoration:none;border:1px solid #601fa3}
+.primary{background:#601fa3;color:white}
+.secondary{color:#601fa3}
+.actions a:hover{text-decoration:underline}

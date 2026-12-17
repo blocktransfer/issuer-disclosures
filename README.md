@@ -4,14 +4,7 @@ This repository is managed by BlockTransfer and provides a secure and organized 
 
 ## How to Use
 
-1. Browse through the list of available clients.
-2. Click on a client's folder to access their documents.
-3. Inside the client's folder, you will find applicable subfolders for:
-- Statements of Profit, Loss, and Retained Earnings,
-- Balance Sheets,
-- Issuer reports, and
-- Definitive proxy statements.
-4. Click on the relevant subfolder to view and download specific documents.
+Start at the [Issuers.info homepage](https://issuers.info/) to find listed issuer pages and the documents available on this site. When there are no active issuers, the homepage shows an empty state rather than listing archived issuer routes. Issuer pages contain materials provided by those issuers, not a complete record of their filings.
 
 ## Document Organization
 

@@ -1,0 +1,4 @@
+# Issuer activity
+The overview reads two first-party sources on demand: the existing reviewed meeting feed at `/meetings/v1.json` and the initially empty disclosure feed at `/activity/v1.json`. Nothing is listed without a reviewed source entry, a same-origin linked PDF, and an issuer page that is explicitly active and not excluded from indexing. It does not crawl issuer folders, display archived issuers, poll automatically, or consume market data.
+
+A reviewed disclosure uses `issuerCik`, `issuerPage` (canonical Issuers.info issuer URL), `title`, `publishedAt` (UTC timestamp such as `YYYY-MM-DDTHH:MM:SSZ`), and `documentUrl` (a same-issuer PDF already offered from the issuer page). A publishing reviewer confirms the public page, notice, date, and approval before editing this feed and its `updatedAt`. No issuer data may be backfilled from archived pages or the legacy API. An empty feed is not evidence that no disclosures or meetings exist.
